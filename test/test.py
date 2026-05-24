@@ -1,40 +1,71 @@
 # SPDX-FileCopyrightText: © 2024 Tiny Tapeout
 # SPDX-License-Identifier: Apache-2.0
 
+
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import ClockCycles
+from cocotb.triggers import RisingEdge, Timer
+
+
+CLK_HZ = 10_000_000      # must match CLK_HZ in your Verilog
+BAUD   = 115_200         # must match BAUD in your Verilog
+BIT_NS = int(1e9 / BAUD) # bit time in ns (approx)
+HALF_BIT_NS = BIT_NS // 2
+
+
+async def reset(dut):
+    dut.rst_n.value = 0
+    dut.ui_in.value = 0
+    dut.uio_in.value = 0
+    await Timer(200, units="ns")
+    dut.rst_n.value = 1
+    await RisingEdge(dut.clk)
+
+
+async def sample_tx_bit(dut):
+    # sample in the middle of the current bit
+    await Timer(HALF_BIT_NS, units="ns")
+    return int(dut.uo_out.value[0])
 
 
 @cocotb.test()
-async def test_project(dut):
-    dut._log.info("Start")
+async def test_uart_tx_0x55(dut):
+    # Start clock: 10 MHz => 100 ns period
+    cocotb.start_soon(Clock(dut.clk, 100, units="ns").start())
 
-    # Set the clock period to 10 us (100 KHz)
-    clock = Clock(dut.clk, 10, unit="us")
-    cocotb.start_soon(clock.start())
+    await reset(dut)
 
-    # Reset
-    dut._log.info("Reset")
-    dut.ena.value = 1
-    dut.ui_in.value = 0
-    dut.uio_in.value = 0
-    dut.rst_n.value = 0
-    await ClockCycles(dut.clk, 10)
-    dut.rst_n.value = 1
+    # Prepare byte and send pulse
+    dut.ui_in.value = 0x55          # 0b01010101
+    dut.uio_in.value = 0x01         # send=1 on uio_in[0]
+    await RisingEdge(dut.clk)
+    dut.uio_in.value = 0x00         # send back to 0
 
-    dut._log.info("Test project behavior")
+    # Busy should go high soon
+    await Timer(200, units="ns")
+    assert int(dut.uo_out.value[1]) == 1, "busy didn't go high"
 
-    # Set the input values you want to test
-    dut.ui_in.value = 20
-    dut.uio_in.value = 30
+    # Wait until we enter start bit and sample it
+    # Give a little time for state to transition
+    await Timer(100, units="ns")
 
-    # Wait for one clock cycle to see the output values
-    await ClockCycles(dut.clk, 1)
+    # Sample bits: start + 8 data + stop
+    bits = []
 
-    # The following assersion is just an example of how to check the output values.
-    # Change it to match the actual expected output of your module:
-    assert dut.uo_out.value == 50
+    # Align roughly to middle of start bit:
+    # Wait half a bit time from the time we started
+    await Timer(HALF_BIT_NS, units="ns")
 
-    # Keep testing the module by changing the input values, waiting for
-    # one or more clock cycles, and asserting the expected output values.
+    for _ in range(10):
+        bits.append(int(dut.uo_out.value[0]))
+        await Timer(BIT_NS, units="ns")
+
+    # Expected frame for 0x55 (LSB-first):
+    # start=0, data bits = 1,0,1,0,1,0,1,0, stop=1
+    expected = [0, 1,0,1,0,1,0,1,0, 1]
+
+    assert bits == expected, f"UART bits wrong. got={bits}, expected={expected}"
+
+    # Busy should eventually go low after stop bit
+    await Timer(BIT_NS, units="ns")
+    assert int(dut.uo_out.value[1]) == 0, "busy didn't go low"
