@@ -1,42 +1,42 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# UART Transmitter — Tiny Tapeout
 
-- [Read the documentation for project](docs/info.md)
+An 8-N-1 UART transmitter implemented in Verilog for the Tiny Tapeout shuttle, running at **115200 baud** with a **10 MHz** input clock.
+
+- [Project datasheet](docs/info.md)
+
+## How it works
+
+When a rising edge is detected on the **SEND** pin, the byte present on **DATA[7:0]** is latched and transmitted LSB-first as a standard UART frame:
+
+```
+IDLE  START  D0  D1  D2  D3  D4  D5  D6  D7  STOP  IDLE
+ 1      0    ...  8 data bits (LSB first)  ...   1     1
+```
+
+The **BUSY** output goes high at the start of transmission and returns low once the stop bit has been sent. New bytes should only be sent once BUSY is low.
+
+## Pinout
+
+| Pin | Direction | Name | Description |
+|-----|-----------|------|-------------|
+| `ui[7:0]` | Input | DATA[7:0] | Byte to transmit |
+| `uo[0]` | Output | TX | UART transmit line |
+| `uo[1]` | Output | BUSY | High while transmitting |
+| `uio[0]` | Input | SEND | Rising edge triggers transmission |
+
+## How to test
+
+1. Apply a **10 MHz** clock to `clk`.
+2. Hold `rst_n` low briefly to reset, then release high.
+3. Place the byte to send on `ui_in[7:0]` (DATA).
+4. Pulse `uio_in[0]` (SEND) high for at least one clock cycle.
+5. `uo_out[1]` (BUSY) goes high and `uo_out[0]` (TX) begins transmitting at 115200 baud.
+6. Wait for BUSY to return low before sending the next byte.
+
+Connect TX to a USB-to-serial adapter (e.g. FTDI FT232 or CP2102) and open a terminal at **115200 8-N-1** to receive the transmitted bytes on a PC.
 
 ## What is Tiny Tapeout?
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
-
-To learn more and get started, visit https://tinytapeout.com.
-
-## Set up your Verilog project
-
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
-
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
-
-## Enable GitHub actions to build the results page
-
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
-
-## Resources
-
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-## What next?
-
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+Tiny Tapeout is an educational project that makes it easier and cheaper than ever to get digital designs manufactured on a real chip. Learn more at [tinytapeout.com](https://tinytapeout.com).
